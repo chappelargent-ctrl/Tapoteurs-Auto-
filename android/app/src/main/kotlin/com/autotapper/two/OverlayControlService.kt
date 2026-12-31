@@ -177,7 +177,7 @@ class OverlayControlService : Service() {
         }
         val start = button(android.R.drawable.ic_media_play, startLabel) { startTapping() }
         val pause = button(android.R.drawable.ic_media_pause, pauseLabel) { togglePause() }
-        val stop = button(android.R.drawable.ic_media_stop, stopLabel) {
+        val stop = button(android.R.drawable.ic_menu_close_clear_cancel, stopLabel) {
             AutoTapAccessibilityService.instance?.stopTapping()
             reportTapState(false, false)
         }
@@ -382,14 +382,14 @@ class OverlayControlService : Service() {
                     else android.R.drawable.ic_media_pause
                 )
             }
-
-            private fun reportTapState(running: Boolean, paused: Boolean) {
-                if (lastReportedRunning == running && lastReportedPaused == paused) return
-                lastReportedRunning = running
-                lastReportedPaused = paused
-                MainActivity.notifyTapStateChanged(running, paused)
-            }
         }
+    }
+
+    private fun reportTapState(running: Boolean, paused: Boolean) {
+        if (lastReportedRunning == running && lastReportedPaused == paused) return
+        lastReportedRunning = running
+        lastReportedPaused = paused
+        MainActivity.notifyTapStateChanged(running, paused)
     }
 
     private fun updateTargetVisibility() {

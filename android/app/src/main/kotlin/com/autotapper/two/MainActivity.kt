@@ -287,7 +287,10 @@ class MainActivity : FlutterActivity() {
         ) ?: return false
         val splitter = TextUtils.SimpleStringSplitter(':')
         splitter.setString(enabled)
-        return splitter.asSequence().any { it.equals(expected, ignoreCase = true) }
+        while (splitter.hasNext()) {
+            if (splitter.next().equals(expected, ignoreCase = true)) return true
+        }
+        return false
     }
 
     override fun onDestroy() {
