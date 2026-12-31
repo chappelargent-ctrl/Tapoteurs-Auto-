@@ -354,7 +354,7 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
     } on PlatformException catch (error) {
       if (!mounted) return;
       _showInformation(tr('stop'), _platformErrorText(error));
-    } on ArgumentError catch (error) {
+    } on ArgumentError {
       if (!mounted) return;
       _showInformation(tr('settings'), tr('invalidConfig'));
     }
