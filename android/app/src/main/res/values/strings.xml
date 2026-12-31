@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AUTO TAPPER 2</string>
+    <string name="accessibility_service_description">Performs user-configured screen taps only after the user starts a session. Does not read screen content.</string>
+</resources>
