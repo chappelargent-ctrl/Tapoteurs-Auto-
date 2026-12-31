@@ -103,13 +103,13 @@ class SettingsScreen extends StatelessWidget {
                     : showFloatingControlsLabel,
               ),
             ),
+            ),
             ListTile(
               leading: const Icon(Icons.notifications_active_outlined),
               title: Text(notificationsLabel),
               subtitle: Text('$notificationsInfo\n$notificationsState'),
               onTap: onNotificationSettings,
             ),
-          ),
           _numberSetting(
             label: repetitionsLabel,
             value: repetitions,
