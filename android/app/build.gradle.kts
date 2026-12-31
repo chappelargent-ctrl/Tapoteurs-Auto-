@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,10 +7,9 @@ plugins {
 }
 
 val releaseKeyPropertiesFile = rootProject.file("key.properties")
-val releaseKeyProperties = java.util.Properties().apply {
-    if (releaseKeyPropertiesFile.exists()) {
-        releaseKeyPropertiesFile.inputStream().use { load(it) }
-    }
+val releaseKeyProperties = Properties()
+if (releaseKeyPropertiesFile.exists()) {
+    releaseKeyPropertiesFile.inputStream().use { releaseKeyProperties.load(it) }
 }
 
 android {
