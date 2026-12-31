@@ -17,7 +17,9 @@ void main() {
         case 'loadPreferences':
           return Map<String, Object>.from(preferences);
         case 'savePreferences':
-          preferences.addAll(call.arguments as Map<String, Object>);
+          preferences.addAll(
+            Map<String, Object>.from(call.arguments as Map),
+          );
           return null;
         case 'clearPreferences':
           preferences.clear();
