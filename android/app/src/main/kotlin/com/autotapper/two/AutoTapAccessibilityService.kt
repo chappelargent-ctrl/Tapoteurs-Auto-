@@ -19,6 +19,10 @@ class AutoTapAccessibilityService : AccessibilityService() {
         var totalTapCount: Int = 0
             private set
 
+        @Volatile
+        var sessionCount: Int = 0
+            private set
+
         fun resetTapCount(context: android.content.Context) {
             totalTapCount = 0
             context.getSharedPreferences("auto_tapper_2", android.content.Context.MODE_PRIVATE)
@@ -26,16 +30,36 @@ class AutoTapAccessibilityService : AccessibilityService() {
                 .putInt("tapCount", 0)
                 .apply()
         }
+
+        fun clearStatistics(context: android.content.Context) {
+            instance?.stopTapping()
+            totalTapCount = 0
+            sessionCount = 0
+            instance?.clearSessionStatistics()
+            context.getSharedPreferences("auto_tapper_2", android.content.Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .apply()
+        }
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private var points: List<TapPoint> = emptyList()
     private var intervalMs = 500L
+    private var repetitionLimit = 0
+    private var durationLimitMs = 0L
+    private var sequencePauseMs = 0L
     private var pointIndex = 0
+    private var completedSequences = 0
     private var running = false
     private var paused = false
     private var gestureInFlight = false
     private var sessionStartCount = 0
+    private var sessionTapCount = 0
+    private var lastSessionTapCount = 0
+    private var sessionStartedAtMs = 0L
+    private var lastSessionDurationMs = 0L
+    private var lastCountPersistAtMs = 0L
     private var generation = 0
 
     val isTapping: Boolean
@@ -46,6 +70,12 @@ class AutoTapAccessibilityService : AccessibilityService() {
         instance = this
         totalTapCount = getSharedPreferences("auto_tapper_2", MODE_PRIVATE)
             .getInt("tapCount", totalTapCount)
+        sessionCount = getSharedPreferences("auto_tapper_2", MODE_PRIVATE)
+            .getInt("sessionCount", sessionCount)
+        lastSessionTapCount = getSharedPreferences("auto_tapper_2", MODE_PRIVATE)
+            .getInt("lastSessionTaps", lastSessionTapCount)
+        lastSessionDurationMs = getSharedPreferences("auto_tapper_2", MODE_PRIVATE)
+            .getLong("lastSessionDurationMs", lastSessionDurationMs)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -54,11 +84,20 @@ class AutoTapAccessibilityService : AccessibilityService() {
         stopTapping()
     }
 
-    fun startTapping(newPoints: List<TapPoint>, interval: Long): Int {
+    fun startTapping(
+        newPoints: List<TapPoint>,
+        interval: Long,
+        repetitions: Int,
+        durationSeconds: Int,
+        sequencePause: Long
+    ): Int {
         check(instance === this) { "Accessibility service is not connected." }
         check(!running) { "A tapping session is already running." }
         require(newPoints.isNotEmpty()) { "At least one active point is required." }
         require(interval in 50L..2000L) { "Interval must be between 50 and 2000 ms." }
+        require(repetitions in 0..100000) { "Repetitions must be between 0 and 100000." }
+        require(durationSeconds in 0..86400) { "Duration must be between 0 and 86400 seconds." }
+        require(sequencePause in 0L..60000L) { "Sequence pause must be between 0 and 60000 ms." }
         require(newPoints.all { it.x >= 0f && it.y >= 0f }) { "Coordinates cannot be negative." }
         val display = resources.displayMetrics
         require(newPoints.all { it.x < display.widthPixels && it.y < display.heightPixels }) {
@@ -67,13 +106,31 @@ class AutoTapAccessibilityService : AccessibilityService() {
 
         points = newPoints
         intervalMs = interval
+        repetitionLimit = repetitions
+        durationLimitMs = durationSeconds * 1000L
+        sequencePauseMs = sequencePause
         pointIndex = 0
+        completedSequences = 0
         paused = false
         running = true
         gestureInFlight = false
         sessionStartCount = totalTapCount
+        sessionTapCount = 0
+        sessionStartedAtMs = System.currentTimeMillis()
+        lastSessionDurationMs = 0
+        sessionCount += 1
+        getSharedPreferences("auto_tapper_2", MODE_PRIVATE)
+            .edit()
+            .putInt("sessionCount", sessionCount)
+            .apply()
         generation += 1
-        handler.post { dispatchNext(generation) }
+        val runGeneration = generation
+        if (durationLimitMs > 0) {
+            handler.postDelayed({
+                if (running && runGeneration == generation) stopTapping()
+            }, durationLimitMs)
+        }
+        handler.post { dispatchNext(runGeneration) }
         return sessionStartCount
     }
 
@@ -84,6 +141,17 @@ class AutoTapAccessibilityService : AccessibilityService() {
     }
 
     fun stopTapping() {
+        if (running) {
+            lastSessionDurationMs =
+                (System.currentTimeMillis() - sessionStartedAtMs).coerceAtLeast(0)
+            lastSessionTapCount = sessionTapCount
+            persistTapCount()
+            getSharedPreferences("auto_tapper_2", MODE_PRIVATE)
+                .edit()
+                .putInt("lastSessionTaps", lastSessionTapCount)
+                .putLong("lastSessionDurationMs", lastSessionDurationMs)
+                .apply()
+        }
         running = false
         paused = false
         gestureInFlight = false
@@ -93,6 +161,12 @@ class AutoTapAccessibilityService : AccessibilityService() {
 
     private fun dispatchNext(expectedGeneration: Int) {
         if (!running || paused || gestureInFlight || expectedGeneration != generation) return
+        if (durationLimitMs > 0 &&
+            System.currentTimeMillis() - sessionStartedAtMs >= durationLimitMs
+        ) {
+            stopTapping()
+            return
+        }
         val point = points[pointIndex]
         val path = Path().apply { moveTo(point.x, point.y) }
         val gesture = GestureDescription.Builder()
@@ -103,13 +177,23 @@ class AutoTapAccessibilityService : AccessibilityService() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
                 if (!running || expectedGeneration != generation) return
                 totalTapCount += 1
-                getSharedPreferences("auto_tapper_2", MODE_PRIVATE)
-                    .edit()
-                    .putInt("tapCount", totalTapCount)
-                    .apply()
-                pointIndex = (pointIndex + 1) % points.size
+                sessionTapCount += 1
+                if (System.currentTimeMillis() - lastCountPersistAtMs >= 2000L) {
+                    persistTapCount()
+                }
+                pointIndex += 1
                 gestureInFlight = false
-                if (!paused) handler.postDelayed({ dispatchNext(expectedGeneration) }, intervalMs)
+                var delay = intervalMs
+                if (pointIndex == points.size) {
+                    pointIndex = 0
+                    completedSequences += 1
+                    if (repetitionLimit > 0 && completedSequences >= repetitionLimit) {
+                        stopTapping()
+                        return
+                    }
+                    if (sequencePauseMs > 0) delay = sequencePauseMs
+                }
+                if (!paused) handler.postDelayed({ dispatchNext(expectedGeneration) }, delay)
             }
 
             override fun onCancelled(gestureDescription: GestureDescription?) {
@@ -117,6 +201,32 @@ class AutoTapAccessibilityService : AccessibilityService() {
             }
         }, handler)
         if (!accepted && expectedGeneration == generation) stopTapping()
+    }
+
+    fun statistics(): Map<String, Long> = mapOf(
+        "totalTaps" to totalTapCount.toLong(),
+        "sessionTaps" to (if (running) sessionTapCount else lastSessionTapCount).toLong(),
+        "sessions" to sessionCount.toLong(),
+        "durationMs" to if (running) {
+            (System.currentTimeMillis() - sessionStartedAtMs).coerceAtLeast(0)
+        } else {
+            lastSessionDurationMs
+        }
+    )
+
+    private fun clearSessionStatistics() {
+        sessionTapCount = 0
+        lastSessionTapCount = 0
+        sessionStartedAtMs = 0
+        lastSessionDurationMs = 0
+    }
+
+    private fun persistTapCount() {
+        getSharedPreferences("auto_tapper_2", MODE_PRIVATE)
+            .edit()
+            .putInt("tapCount", totalTapCount)
+            .apply()
+        lastCountPersistAtMs = System.currentTimeMillis()
     }
 
     override fun onDestroy() {

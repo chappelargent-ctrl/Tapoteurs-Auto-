@@ -19,7 +19,13 @@ class StorageService {
   double get opacity => ((_values['opacityMilli'] as int?) ?? 850) / 1000;
   String get language => _values['language'] as String? ?? 'fr';
   bool get darkMode => _values['darkMode'] as bool? ?? false;
+  String get mode => _values['mode'] as String? ?? 'single';
+  String? get profile => _values['profile'] as String?;
   int get tapCount => _values['tapCount'] as int? ?? 0;
+  int get repetitions => _values['repetitions'] as int? ?? 0;
+  int get durationSeconds => _values['durationSeconds'] as int? ?? 0;
+  int get pauseBetweenSequencesMs =>
+      _values['pauseBetweenSequencesMs'] as int? ?? 0;
 
   List<TapPosition> get positions {
     final encoded = _values['positions'] as String?;
@@ -35,6 +41,11 @@ class StorageService {
     required double opacity,
     required String language,
     required bool darkMode,
+    required String mode,
+    required String profile,
+    required int repetitions,
+    required int durationSeconds,
+    required int pauseBetweenSequencesMs,
     required int tapCount,
     required List<TapPosition> positions,
   }) async {
@@ -43,20 +54,17 @@ class StorageService {
       'opacityMilli': (opacity * 1000).round(),
       'language': language,
       'darkMode': darkMode,
+      'mode': mode,
+      'profile': profile,
+      'repetitions': repetitions,
+      'durationSeconds': durationSeconds,
+      'pauseBetweenSequencesMs': pauseBetweenSequencesMs,
       'tapCount': tapCount,
       'positions':
           jsonEncode(positions.map((point) => point.toJson()).toList()),
     };
     await _channel.invokeMethod<void>('savePreferences', data);
     _values.addAll(data);
-  }
-
-  Future<void> saveTapCount(int count) async {
-    await _channel.invokeMethod<void>(
-      'savePreferences',
-      <String, Object>{'tapCount': count},
-    );
-    _values['tapCount'] = count;
   }
 
   Future<void> clear() async {

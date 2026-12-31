@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 
 const Color appBlue = Color(0xFF1687F8);
-const Color paleBlue = Color(0xFFE7F2FF);
 
 class AppHeroCard extends StatelessWidget {
   const AppHeroCard({
     super.key,
     required this.tapCount,
     required this.status,
+    required this.tapUnit,
   });
 
   final int tapCount;
   final String status;
+  final String tapUnit;
 
   @override
   Widget build(BuildContext context) {
@@ -61,7 +62,7 @@ class AppHeroCard extends StatelessWidget {
               Text('$tapCount',
                 style: const TextStyle(color: Colors.white,
                   fontSize: 22, fontWeight: FontWeight.w900)),
-              const Text('TAPS',
+              Text(tapUnit,
                 style: TextStyle(color: Colors.white, fontSize: 10,
                   fontWeight: FontWeight.w700, letterSpacing: 1)),
             ],
@@ -88,6 +89,7 @@ class ModeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(18),
       onTap: onTap,
@@ -95,10 +97,10 @@ class ModeCard extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
         decoration: BoxDecoration(
-          color: selected ? paleBlue : Colors.white,
+          color: selected ? scheme.primaryContainer : scheme.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: selected ? appBlue : const Color(0xFFE5EDF6),
+            color: selected ? appBlue : scheme.outlineVariant,
             width: selected ? 1.6 : 1,
           ),
         ),
@@ -108,7 +110,7 @@ class ModeCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(title, textAlign: TextAlign.center,
               style: TextStyle(fontWeight: FontWeight.w700,
-                color: selected ? const Color(0xFF123B65) : const Color(0xFF52677D))),
+                color: selected ? scheme.onPrimaryContainer : scheme.onSurface)),
           ],
         ),
       ),
@@ -123,6 +125,9 @@ class SettingsPanel extends StatelessWidget {
     required this.opacityLabel,
     required this.intervalMs,
     required this.opacity,
+    required this.intervalEnabled,
+    required this.fastLabel,
+    required this.slowLabel,
     required this.onIntervalChanged,
     required this.onOpacityChanged,
   });
@@ -131,43 +136,47 @@ class SettingsPanel extends StatelessWidget {
   final String opacityLabel;
   final double intervalMs;
   final double opacity;
+  final bool intervalEnabled;
+  final String fastLabel;
+  final String slowLabel;
   final ValueChanged<double> onIntervalChanged;
   final ValueChanged<double> onOpacityChanged;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE8EFF7)),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(intervalLabel, style: const TextStyle(
-            fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF163D63))),
+          Text(intervalLabel, style: TextStyle(
+            fontSize: 16, fontWeight: FontWeight.w800, color: scheme.onSurface)),
           Slider(
             value: intervalMs,
             min: 50,
             max: 2000,
             divisions: 39,
             label: '${intervalMs.round()} ms',
-            onChanged: onIntervalChanged,
+            onChanged: intervalEnabled ? onIntervalChanged : null,
           ),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Rapide', style: TextStyle(color: Colors.blueGrey)),
+              Text(fastLabel, style: const TextStyle(color: Colors.blueGrey)),
               Text('${intervalMs.round()} ms',
                 style: const TextStyle(color: appBlue, fontWeight: FontWeight.w800)),
-              const Text('Lent', style: TextStyle(color: Colors.blueGrey)),
+              Text(slowLabel, style: const TextStyle(color: Colors.blueGrey)),
             ],
           ),
           const SizedBox(height: 14),
-          Text(opacityLabel, style: const TextStyle(
-            fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF163D63))),
+          Text(opacityLabel, style: TextStyle(
+            fontSize: 16, fontWeight: FontWeight.w800, color: scheme.onSurface)),
           Slider(
             value: opacity,
             min: .15,
@@ -201,12 +210,13 @@ class StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE8EFF7)),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Row(
         children: [
@@ -216,10 +226,10 @@ class StatCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.blueGrey, fontSize: 12)),
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12)),
               const SizedBox(height: 3),
-              Text(value, style: const TextStyle(
-                fontWeight: FontWeight.w900, fontSize: 16, color: Color(0xFF163D63))),
+              Text(value, style: TextStyle(
+                fontWeight: FontWeight.w900, fontSize: 16, color: scheme.onSurface)),
             ],
           )),
         ],
@@ -234,21 +244,22 @@ class AdPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       height: 62,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: const Color(0xFFF0F4F8),
-        border: Border.all(color: const Color(0xFFDCE5EE)),
+        color: scheme.surfaceContainerHighest,
+        border: Border.all(color: scheme.outlineVariant),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.campaign_outlined, color: Colors.blueGrey, size: 19),
+          Icon(Icons.campaign_outlined, color: scheme.onSurfaceVariant, size: 19),
           const SizedBox(width: 8),
-          Text(label, style: const TextStyle(
-            color: Colors.blueGrey, fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(label, style: TextStyle(
+            color: scheme.onSurfaceVariant, fontSize: 12, fontWeight: FontWeight.w600)),
         ],
       ),
     );

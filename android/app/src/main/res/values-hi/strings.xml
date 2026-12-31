@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AUTO TAPPER 2</string>
+    <string name="accessibility_service_description">उपयोगकर्ता द्वारा स्वेच्छा से सत्र शुरू करने के बाद केवल कॉन्फ़िगर किए गए टैप करता है। स्क्रीन सामग्री नहीं पढ़ता।</string>
+</resources>

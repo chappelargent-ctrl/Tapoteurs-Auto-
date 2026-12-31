@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AUTO TAPPER 2</string>
+    <string name="accessibility_service_description">Executa apenas os toques configurados pelo usuário após iniciar voluntariamente uma sessão. Não lê o conteúdo da tela.</string>
+</resources>

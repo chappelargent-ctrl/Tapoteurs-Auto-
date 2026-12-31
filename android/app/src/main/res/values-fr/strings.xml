@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AUTO TAPPER 2</string>
+    <string name="accessibility_service_description">Effectue uniquement les tapotements configurés par l’utilisateur après le démarrage volontaire d’une session. Ne lit pas le contenu affiché.</string>
+</resources>

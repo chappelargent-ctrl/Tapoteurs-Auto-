@@ -11,26 +11,29 @@ et un moteur natif utilisant `AccessibilityService.dispatchGesture`. Le moteur
 exécute les points actifs successivement, avec un intervalle réglable de 50 à
 2000 ms. Les points sont saisis en coordonnées physiques de l'écran (pixels).
 
-Les éléments suivants ne sont pas inclus dans cette version: cibles flottantes
-déplaçables au-dessus d'autres applications, barre flottante, publicité AdMob,
-consentement publicitaire, profils de vitesse, limitation temporelle/séquences,
-tests sur appareils réels, icônes de publication, signature, APK/AAB et fiche
-Google Play. L'espace publicitaire présent dans l'interface est un emplacement
-visuel et ne charge aucune publicité. Ces intégrations exigent des identifiants,
-des autorisations et des validations indépendantes; elles ne sont pas simulées.
+Le mode unique/multiple, les points numérotés et activables, leur ordre, les
+profils de vitesse, les répétitions, la durée maximale et la pause entre
+séquences sont configurables. Les statistiques affichent le total, la dernière
+session, sa durée et le nombre de sessions.
+
+Les éléments suivants ne sont pas inclus: cibles flottantes déplaçables au-dessus
+d'autres applications, barre flottante, publicité AdMob, consentement
+publicitaire, tests sur appareils réels, signature de publication, APK/AAB de
+livraison et fiche Google Play. L'espace publicitaire conservé dans l'interface
+est un emplacement visuel et ne charge aucune publicité. Ces intégrations
+exigent des comptes, des autorisations et des validations indépendantes; elles
+ne sont pas simulées.
 
 ## Pré-requis
 
-- Flutter stable avec Dart >= 3.3.
+- Flutter stable >= 3.27 avec Dart >= 3.6.
 - Android SDK (API 35), Android Build Tools et JDK 17.
 - Appareil Android ou émulateur pour tester le service d'accessibilité.
 
-Le dépôt contient les configurations Gradle Kotlin DSL et les propriétés du
-wrapper, mais pas les scripts `gradlew`/`gradlew.bat` ni le jar du wrapper.
-Générez ces fichiers avec `flutter create --platforms=android .` depuis une
-installation Flutter, puis vérifiez que cette commande conserve les
-configurations Android du dépôt. Flutter renseigne également
-`android/local.properties` avec le chemin du SDK.
+Le dépôt contient les configurations Gradle Kotlin DSL et le Gradle Wrapper
+8.10.2. Flutter et le SDK Android doivent être installés séparément. Configurez
+`android/local.properties` avec `flutter.sdk` et `sdk.dir` (ce fichier est
+ignoré par Git), puis lancez `flutter pub get`.
 
 ## Développement et tests
 
@@ -60,9 +63,8 @@ réseau. Il demande uniquement `canPerformGestures` et envoie les gestes défini
 par l'utilisateur. Android peut suspendre/interrompre ces gestes; un arrêt est
 alors appliqué.
 
-Le manifeste déclare également la permission de superposition pour ouvrir la
-page de paramètres Android, mais le build actuel n'affiche pas de fenêtre
-flottante et ne demande pas cette permission automatiquement.
+Le build actuel n'affiche pas de cible ni de barre flottante; aucune permission
+de superposition n'est demandée.
 
 ## Intégration Flutter / Kotlin
 

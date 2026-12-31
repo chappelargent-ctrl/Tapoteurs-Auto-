@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart';
-import '../models/tap_position.dart';
+import '../models/tap_configuration.dart';
 
 class PlatformChannel {
   static const _channel = MethodChannel('auto_tapper_2/native');
@@ -10,23 +10,19 @@ class PlatformChannel {
   Future<void> openAccessibilitySettings() =>
       _channel.invokeMethod<void>('openAccessibilitySettings');
 
-  Future<void> openOverlaySettings() =>
-      _channel.invokeMethod<void>('openOverlaySettings');
-
   Future<int> start({
-    required List<TapPosition> points,
-    required int intervalMs,
+    required TapConfiguration configuration,
   }) async {
-    final activePoints = points.where((point) => point.enabled).toList();
-    if (activePoints.isEmpty) {
-      throw ArgumentError('Add at least one active tap position.');
-    }
-    if (intervalMs < 50 || intervalMs > 2000) {
-      throw ArgumentError.value(intervalMs, 'intervalMs');
+    final error = configuration.validate();
+    if (error != null) {
+      throw ArgumentError(error);
     }
     return await _channel.invokeMethod<int>('start', {
-          'intervalMs': intervalMs,
-          'points': activePoints
+          'intervalMs': configuration.intervalMs,
+          'repetitions': configuration.repetitions,
+          'durationSeconds': configuration.durationSeconds,
+          'pauseBetweenSequencesMs': configuration.pauseBetweenSequencesMs,
+          'points': configuration.executionPositions
               .map((point) => {'x': point.x, 'y': point.y})
               .toList(),
         }) ??
@@ -40,6 +36,12 @@ class PlatformChannel {
 
   Future<bool> isRunning() async =>
       await _channel.invokeMethod<bool>('isRunning') ?? false;
+
+  Future<Map<String, int>> getStatistics() async {
+    final values =
+        await _channel.invokeMapMethod<String, int>('getStatistics');
+    return values ?? const <String, int>{};
+  }
 
   Future<void> resetTapCount() => _channel.invokeMethod<void>('resetTapCount');
 

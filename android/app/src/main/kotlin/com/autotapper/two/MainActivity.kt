@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Intent
 import android.provider.Settings
 import android.text.TextUtils
-import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -57,14 +56,6 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         result.success(null)
                     }
-                    "openOverlaySettings" -> {
-                        val intent = Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:$packageName")
-                        )
-                        startActivity(intent)
-                        result.success(null)
-                    }
                     "start" -> {
                         val service = AutoTapAccessibilityService.instance
                         if (service == null) {
@@ -76,6 +67,11 @@ class MainActivity : FlutterActivity() {
                                 ?: throw IllegalArgumentException("Missing tap configuration.")
                             val interval = (arguments["intervalMs"] as? Number)?.toLong()
                                 ?: throw IllegalArgumentException("Missing interval.")
+                            val repetitions = (arguments["repetitions"] as? Number)?.toInt() ?: 0
+                            val durationSeconds =
+                                (arguments["durationSeconds"] as? Number)?.toInt() ?: 0
+                            val sequencePause =
+                                (arguments["pauseBetweenSequencesMs"] as? Number)?.toLong() ?: 0L
                             val values = arguments["points"] as? List<*>
                                 ?: throw IllegalArgumentException("Missing tap points.")
                             val points = values.map { value ->
@@ -88,7 +84,15 @@ class MainActivity : FlutterActivity() {
                                         ?: throw IllegalArgumentException("Invalid Y coordinate.")
                                 )
                             }
-                            result.success(service.startTapping(points, interval))
+                            result.success(
+                                service.startTapping(
+                                    points,
+                                    interval,
+                                    repetitions,
+                                    durationSeconds,
+                                    sequencePause
+                                )
+                            )
                         } catch (error: IllegalArgumentException) {
                             result.error("INVALID_CONFIGURATION", error.message, null)
                         } catch (error: IllegalStateException) {
@@ -105,11 +109,27 @@ class MainActivity : FlutterActivity() {
                         if (service == null) {
                             result.error("SERVICE_UNAVAILABLE", "Accessibility service is not connected.", null)
                         } else {
-                            service.setPaused(paused)
-                            result.success(null)
+                            try {
+                                service.setPaused(paused)
+                                result.success(null)
+                            } catch (error: IllegalStateException) {
+                                result.error("NO_ACTIVE_SESSION", error.message, null)
+                            }
                         }
                     }
                     "getTapCount" -> result.success(AutoTapAccessibilityService.totalTapCount)
+                    "getStatistics" -> {
+                        val service = AutoTapAccessibilityService.instance
+                        val prefs = getSharedPreferences("auto_tapper_2", MODE_PRIVATE)
+                        result.success(
+                            service?.statistics() ?: mapOf(
+                                "totalTaps" to prefs.getInt("tapCount", 0).toLong(),
+                                "sessionTaps" to prefs.getInt("lastSessionTaps", 0).toLong(),
+                                "sessions" to prefs.getInt("sessionCount", 0).toLong(),
+                                "durationMs" to prefs.getLong("lastSessionDurationMs", 0L)
+                            )
+                        )
+                    }
                     "isRunning" -> result.success(
                         AutoTapAccessibilityService.instance?.isTapping ?: false
                     )
@@ -118,11 +138,7 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "clearPreferences" -> {
-                        getSharedPreferences("auto_tapper_2", MODE_PRIVATE)
-                            .edit()
-                            .clear()
-                            .apply()
-                        AutoTapAccessibilityService.resetTapCount(this)
+                        AutoTapAccessibilityService.clearStatistics(this)
                         result.success(null)
                     }
                     else -> result.notImplemented()
