@@ -30,10 +30,14 @@ class SettingsScreen extends StatelessWidget {
     required this.showFloatingControlsLabel,
     required this.hideFloatingControlsLabel,
     required this.overlayVisible,
+    required this.notificationsLabel,
+    required this.notificationsInfo,
+    required this.notificationsState,
     required this.resetCounterLabel,
     required this.privacyLabel,
     required this.onAccessibilitySettings,
     required this.onOverlayControls,
+    required this.onNotificationSettings,
     required this.onResetCounter,
     required this.onPrivacy,
     required this.onThemeChanged,
@@ -65,10 +69,14 @@ class SettingsScreen extends StatelessWidget {
   final String showFloatingControlsLabel;
   final String hideFloatingControlsLabel;
   final bool overlayVisible;
+  final String notificationsLabel;
+  final String notificationsInfo;
+  final String notificationsState;
   final String resetCounterLabel;
   final String privacyLabel;
   final VoidCallback onAccessibilitySettings;
   final VoidCallback onOverlayControls;
+  final VoidCallback onNotificationSettings;
   final VoidCallback onResetCounter;
   final VoidCallback onPrivacy;
   final ValueChanged<bool> onThemeChanged;
@@ -94,6 +102,12 @@ class SettingsScreen extends StatelessWidget {
                     ? hideFloatingControlsLabel
                     : showFloatingControlsLabel,
               ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.notifications_active_outlined),
+              title: Text(notificationsLabel),
+              subtitle: Text('$notificationsInfo\n$notificationsState'),
+              onTap: onNotificationSettings,
             ),
           ),
           _numberSetting(

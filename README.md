@@ -19,10 +19,9 @@ déplaçable fournit démarrer, pause/reprise, arrêt et masquage des cibles; le
 cibles actives sont elles-mêmes déplaçables et leurs coordonnées sont
 répercutées dans l'application.
 
-Les éléments non terminés sont AdMob/UMP, les notifications persistantes de
-session, les tests sur appareil réel, la signature de publication et la fiche
-Google Play. L'espace publicitaire conservé dans l'interface est un emplacement
-visuel et ne charge aucune publicité.
+Les éléments non terminés sont AdMob/UMP, les tests sur appareil réel, la
+signature de publication et la fiche Google Play. L'espace publicitaire conservé
+dans l'interface est un emplacement visuel et ne charge aucune publicité.
 
 ## Pré-requis
 
@@ -71,6 +70,12 @@ et chaque cible peuvent être déplacées. Les actions de tapotement restent
 explicites: seul le bouton démarrer de la barre ou de l'application démarre le
 moteur. Android peut arrêter le service en cas d'interruption système.
 
+Une notification de session avec compteur, pause/reprise et arrêt est publiée
+lorsque le tapotement démarre. Sur Android 13 et ultérieur, ouvrez
+**Paramètres > Notifications de session** et autorisez les notifications
+manuellement. L'application n'affiche pas de notification si Android ne l'a pas
+autorisée; ce service n'est pas déclaré comme service au premier plan.
+
 ## Intégration Flutter / Kotlin
 
 `lib/native/platform_channel.dart` appelle le canal
@@ -83,6 +88,8 @@ arrêt ou d'une interruption Android.
 `OverlayControlService.kt` affiche les fenêtres `TYPE_APPLICATION_OVERLAY`,
 transmet les actions au service d'accessibilité et renvoie les déplacements de
 cibles vers Flutter, où ils sont sauvegardés localement.
+`SessionNotification.kt` affiche la notification uniquement pendant une session
+active et traite ses commandes pause/reprise et arrêt.
 
 ## Publicité, confidentialité et publication
 

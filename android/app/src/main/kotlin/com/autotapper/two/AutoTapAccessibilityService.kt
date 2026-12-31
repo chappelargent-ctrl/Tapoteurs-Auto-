@@ -132,6 +132,7 @@ class AutoTapAccessibilityService : AccessibilityService() {
                 if (running && runGeneration == generation) stopTapping()
             }, durationLimitMs)
         }
+        SessionNotification.show(this, paused = false, tapCount = totalTapCount)
         handler.post { dispatchNext(runGeneration) }
         return sessionStartCount
     }
@@ -139,6 +140,7 @@ class AutoTapAccessibilityService : AccessibilityService() {
     fun setPaused(value: Boolean) {
         check(running) { "No tapping session is running." }
         paused = value
+        SessionNotification.show(this, paused = paused, tapCount = totalTapCount)
         if (!paused && !gestureInFlight) handler.post { dispatchNext(generation) }
     }
 
@@ -171,6 +173,7 @@ class AutoTapAccessibilityService : AccessibilityService() {
         gestureInFlight = false
         generation += 1
         handler.removeCallbacksAndMessages(null)
+        SessionNotification.dismiss(this)
     }
 
     private fun dispatchNext(expectedGeneration: Int) {
@@ -241,6 +244,7 @@ class AutoTapAccessibilityService : AccessibilityService() {
             .putInt("tapCount", totalTapCount)
             .apply()
         lastCountPersistAtMs = System.currentTimeMillis()
+        if (running) SessionNotification.show(this, paused, totalTapCount)
     }
 
     override fun onDestroy() {

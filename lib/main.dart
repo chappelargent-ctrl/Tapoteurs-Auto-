@@ -12,6 +12,7 @@ import 'screens/settings_screen.dart';
 import 'providers/app_provider.dart';
 import 'services/accessibility_service.dart';
 import 'services/auto_tap_service.dart';
+import 'services/notifications_service.dart';
 import 'services/overlay_service.dart';
 import 'services/storage_service.dart';
 import 'utils/app_translations.dart';
@@ -96,6 +97,7 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
   late final _accessibility = AccessibilityPermissionService(_platform);
   late final _autoTap = AutoTapService(_platform);
   late final _overlay = OverlayService(_platform);
+  late final _notifications = NotificationsService(_platform);
   late int _intervalMs = widget.storage.intervalMs
       .clamp(minTapIntervalMs, maxTapIntervalMs)
       .toInt();
@@ -117,6 +119,7 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
   bool _isRunning = false;
   bool _isPaused = false;
   bool _overlayVisible = false;
+  bool _notificationsEnabled = false;
   int _selectedTab = 0;
   Timer? _counterTimer;
 
@@ -164,6 +167,7 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
       },
     );
     _refreshOverlayState();
+    _refreshNotificationState();
     _loadAccessibilityState();
     _refreshStatistics();
   }
@@ -180,6 +184,7 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
     if (state == AppLifecycleState.resumed) {
       _loadAccessibilityState();
       _refreshOverlayState();
+      _refreshNotificationState();
     }
   }
 
@@ -249,6 +254,27 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
       }
     } on PlatformException {
       if (mounted) setState(() => _overlayVisible = false);
+    }
+  }
+
+  Future<void> _refreshNotificationState() async {
+    try {
+      final enabled = await _notifications.areEnabled;
+      if (mounted && enabled != _notificationsEnabled) {
+        setState(() => _notificationsEnabled = enabled);
+      }
+    } on PlatformException {
+      if (mounted) setState(() => _notificationsEnabled = false);
+    }
+  }
+
+  Future<void> _openNotificationSettings() async {
+    try {
+      await _notifications.openSettings();
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _showInformation(tr('notificationsLabel'), _platformErrorText(error));
+      }
     }
   }
 
@@ -657,10 +683,16 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
         showFloatingControlsLabel: tr('showFloatingControls'),
         hideFloatingControlsLabel: tr('hideFloatingControls'),
         overlayVisible: _overlayVisible,
+        notificationsLabel: tr('notificationsLabel'),
+        notificationsInfo: tr('notificationsInfo'),
+        notificationsState: tr(
+          _notificationsEnabled ? 'notificationsEnabled' : 'notificationsDisabled',
+        ),
         resetCounterLabel: tr('resetCounter'),
         privacyLabel: tr('privacy'),
         onAccessibilitySettings: _accessibility.openSettings,
         onOverlayControls: _toggleOverlayControls,
+        onNotificationSettings: _openNotificationSettings,
         onResetCounter: _resetCounter,
         onPrivacy: _openAbout,
         onThemeChanged: (value) {

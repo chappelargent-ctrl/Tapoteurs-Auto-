@@ -17,6 +17,12 @@ class PlatformChannel {
   Future<void> openOverlaySettings() =>
       _channel.invokeMethod<void>('openOverlaySettings');
 
+  Future<bool> areNotificationsEnabled() async =>
+      await _channel.invokeMethod<bool>('areNotificationsEnabled') ?? false;
+
+  Future<void> openNotificationSettings() =>
+      _channel.invokeMethod<void>('openNotificationSettings');
+
   Future<bool> isOverlayRunning() async =>
       await _channel.invokeMethod<bool>('isOverlayRunning') ?? false;
 
