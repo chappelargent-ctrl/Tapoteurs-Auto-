@@ -2,21 +2,151 @@ package com.autotapper.two
 
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.text.TextUtils
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        @Volatile
+        private var current: MainActivity? = null
+
+        @Volatile
+        private var methodChannel: MethodChannel? = null
+
+        fun notifyOverlayPointChanged(index: Int, x: Int, y: Int) {
+            current?.runOnUiThread {
+                methodChannel?.invokeMethod(
+                    "overlayPointChanged",
+                    mapOf("index" to index, "x" to x, "y" to y)
+                )
+            }
+        }
+
+        fun notifyOverlayStopped() {
+            current?.runOnUiThread {
+                methodChannel?.invokeMethod("overlayStopped", null)
+            }
+        }
+
+        fun notifyTapStateChanged(running: Boolean, paused: Boolean) {
+            current?.runOnUiThread {
+                methodChannel?.invokeMethod(
+                    "tapStateChanged",
+                    mapOf("running" to running, "paused" to paused)
+                )
+            }
+        }
+    }
+
     private val channelName = "auto_tapper_2/native"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
-            .setMethodCallHandler { call, result ->
+        current = this
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+        methodChannel = channel
+        channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "isAccessibilityEnabled" -> result.success(isServiceEnabled())
+                    "isOverlayPermissionGranted" -> result.success(Settings.canDrawOverlays(this))
+                    "openOverlaySettings" -> {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        )
+                        startActivity(intent)
+                        result.success(null)
+                    }
+                    "isOverlayRunning" ->
+                        result.success(OverlayControlService.instance != null)
+                    "startOverlay" -> {
+                        if (!Settings.canDrawOverlays(this)) {
+                            result.error(
+                                "OVERLAY_PERMISSION_REQUIRED",
+                                "Allow AUTO TAPPER 2 to display over other apps in Android settings.",
+                                null
+                            )
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val arguments = call.arguments as? Map<*, *>
+                                ?: throw IllegalArgumentException("Missing overlay configuration.")
+                            val positions = arguments["positions"] as? List<*>
+                                ?: throw IllegalArgumentException("Missing target positions.")
+                            val pointsJson = JSONArray()
+                            positions.forEachIndexed { index, value ->
+                                val point = value as? Map<*, *>
+                                    ?: throw IllegalArgumentException("Invalid target position.")
+                                pointsJson.put(
+                                    JSONObject()
+                                        .put("id", index)
+                                        .put(
+                                            "x",
+                                            (point["x"] as? Number)?.toInt()
+                                                ?: throw IllegalArgumentException("Invalid X coordinate.")
+                                        )
+                                        .put(
+                                            "y",
+                                            (point["y"] as? Number)?.toInt()
+                                                ?: throw IllegalArgumentException("Invalid Y coordinate.")
+                                        )
+                                        .put("enabled", point["enabled"] as? Boolean ?: true)
+                                )
+                            }
+                            val intent = Intent(this, OverlayControlService::class.java).apply {
+                                putExtra("pointsJson", pointsJson.toString())
+                                putExtra(
+                                    "intervalMs",
+                                    (arguments["intervalMs"] as? Number)?.toLong() ?: 500L
+                                )
+                                putExtra(
+                                    "repetitions",
+                                    (arguments["repetitions"] as? Number)?.toInt() ?: 0
+                                )
+                                putExtra(
+                                    "durationSeconds",
+                                    (arguments["durationSeconds"] as? Number)?.toInt() ?: 0
+                                )
+                                putExtra(
+                                    "sequencePauseMs",
+                                    (arguments["pauseBetweenSequencesMs"] as? Number)?.toLong() ?: 0L
+                                )
+                                putExtra("mode", arguments["mode"] as? String ?: "single")
+                                putExtra(
+                                    "pointAlpha",
+                                    (arguments["opacity"] as? Number)?.toFloat() ?: 0.85f
+                                )
+                                listOf(
+                                    "startLabel", "pauseLabel", "resumeLabel", "stopLabel",
+                                    "runningLabel", "pausedLabel", "hideTargetsLabel",
+                                    "showTargetsLabel", "tapCountLabel", "readyLabel",
+                                    "overlayPermissionLostLabel", "enableAccessibilityFirstLabel",
+                                    "activeTargetRequiredLabel", "startSessionFirstLabel",
+                                    "cannotStartLabel", "closeFloatingControlsLabel"
+                                ).forEach { key ->
+                                    putExtra(key, arguments[key] as? String)
+                                }
+                            }
+                            startService(intent)
+                            result.success(null)
+                        } catch (error: IllegalArgumentException) {
+                            result.error("INVALID_OVERLAY_CONFIGURATION", error.message, null)
+                        } catch (error: SecurityException) {
+                            result.error("OVERLAY_START_FAILED", error.message, null)
+                        } catch (error: IllegalStateException) {
+                            result.error("OVERLAY_START_FAILED", error.message, null)
+                        }
+                    }
+                    "stopOverlay" -> {
+                        stopService(Intent(this, OverlayControlService::class.java))
+                        result.success(null)
+                    }
                     "loadPreferences" -> {
                         val values = getSharedPreferences(
                             "auto_tapper_2",
@@ -133,6 +263,9 @@ class MainActivity : FlutterActivity() {
                     "isRunning" -> result.success(
                         AutoTapAccessibilityService.instance?.isTapping ?: false
                     )
+                    "isPaused" -> result.success(
+                        AutoTapAccessibilityService.instance?.isPaused ?: false
+                    )
                     "resetTapCount" -> {
                         AutoTapAccessibilityService.resetTapCount(this)
                         result.success(null)
@@ -155,5 +288,13 @@ class MainActivity : FlutterActivity() {
         val splitter = TextUtils.SimpleStringSplitter(':')
         splitter.setString(enabled)
         return splitter.asSequence().any { it.equals(expected, ignoreCase = true) }
+    }
+
+    override fun onDestroy() {
+        if (current === this) {
+            current = null
+            methodChannel = null
+        }
+        super.onDestroy()
     }
 }

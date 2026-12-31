@@ -25,9 +25,15 @@ class SettingsScreen extends StatelessWidget {
     required this.onSequencePauseChanged,
     required this.accessibilityLabel,
     required this.accessibilityInfo,
+    required this.overlayControlsLabel,
+    required this.overlayControlsInfo,
+    required this.showFloatingControlsLabel,
+    required this.hideFloatingControlsLabel,
+    required this.overlayVisible,
     required this.resetCounterLabel,
     required this.privacyLabel,
     required this.onAccessibilitySettings,
+    required this.onOverlayControls,
     required this.onResetCounter,
     required this.onPrivacy,
     required this.onThemeChanged,
@@ -54,9 +60,15 @@ class SettingsScreen extends StatelessWidget {
   final ValueChanged<int> onSequencePauseChanged;
   final String accessibilityLabel;
   final String accessibilityInfo;
+  final String overlayControlsLabel;
+  final String overlayControlsInfo;
+  final String showFloatingControlsLabel;
+  final String hideFloatingControlsLabel;
+  final bool overlayVisible;
   final String resetCounterLabel;
   final String privacyLabel;
   final VoidCallback onAccessibilitySettings;
+  final VoidCallback onOverlayControls;
   final VoidCallback onResetCounter;
   final VoidCallback onPrivacy;
   final ValueChanged<bool> onThemeChanged;
@@ -70,6 +82,19 @@ class SettingsScreen extends StatelessWidget {
             title: Text(accessibilityLabel),
             subtitle: Text(accessibilityInfo),
             onTap: onAccessibilitySettings,
+          ),
+          ListTile(
+            leading: const Icon(Icons.open_in_new_rounded),
+            title: Text(overlayControlsLabel),
+            subtitle: Text(overlayControlsInfo),
+            trailing: TextButton(
+              onPressed: onOverlayControls,
+              child: Text(
+                overlayVisible
+                    ? hideFloatingControlsLabel
+                    : showFloatingControlsLabel,
+              ),
+            ),
           ),
           _numberSetting(
             label: repetitionsLabel,

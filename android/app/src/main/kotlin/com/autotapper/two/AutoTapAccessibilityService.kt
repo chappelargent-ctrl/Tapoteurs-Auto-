@@ -64,6 +64,8 @@ class AutoTapAccessibilityService : AccessibilityService() {
 
     val isTapping: Boolean
         get() = running
+    val isPaused: Boolean
+        get() = paused
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -138,6 +140,18 @@ class AutoTapAccessibilityService : AccessibilityService() {
         check(running) { "No tapping session is running." }
         paused = value
         if (!paused && !gestureInFlight) handler.post { dispatchNext(generation) }
+    }
+
+    fun updateTapPoint(index: Int, x: Int, y: Int): Boolean {
+        if (index !in points.indices) return false
+        val display = resources.displayMetrics
+        if (x !in 0 until display.widthPixels || y !in 0 until display.heightPixels) {
+            return false
+        }
+        val updated = points.toMutableList()
+        updated[index] = TapPoint(x.toFloat(), y.toFloat())
+        points = updated
+        return true
     }
 
     fun stopTapping() {

@@ -12,6 +12,7 @@ import 'screens/settings_screen.dart';
 import 'providers/app_provider.dart';
 import 'services/accessibility_service.dart';
 import 'services/auto_tap_service.dart';
+import 'services/overlay_service.dart';
 import 'services/storage_service.dart';
 import 'utils/app_translations.dart';
 import 'utils/constants.dart';
@@ -94,6 +95,7 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
   final _platform = PlatformChannel();
   late final _accessibility = AccessibilityPermissionService(_platform);
   late final _autoTap = AutoTapService(_platform);
+  late final _overlay = OverlayService(_platform);
   late int _intervalMs = widget.storage.intervalMs
       .clamp(minTapIntervalMs, maxTapIntervalMs)
       .toInt();
@@ -114,6 +116,7 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
       widget.storage.mode == 'multiple' ? 'multiple' : 'single';
   bool _isRunning = false;
   bool _isPaused = false;
+  bool _overlayVisible = false;
   int _selectedTab = 0;
   Timer? _counterTimer;
 
@@ -124,6 +127,9 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
         'INVALID_CONFIGURATION' => tr('invalidConfig'),
         'START_FAILED' => tr('startError'),
         'NO_ACTIVE_SESSION' => tr('noActiveSession'),
+        'OVERLAY_PERMISSION_REQUIRED' => tr('overlayInfo'),
+        'INVALID_OVERLAY_CONFIGURATION' => tr('invalidConfig'),
+        'OVERLAY_START_FAILED' => tr('startError'),
         _ => error.message ?? error.code,
       };
 
@@ -131,6 +137,34 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _overlay.setEventHandlers(
+      onPointChanged: (index, x, y) {
+        if (!mounted || index < 0 || index >= _positions.length) return;
+        if (_positions[index].x == x && _positions[index].y == y) return;
+        setState(() {
+          _positions[index] = _positions[index].copyWith(x: x, y: y);
+        });
+        _persist();
+      },
+      onStopped: () {
+        if (mounted) setState(() => _overlayVisible = false);
+      },
+      onTapStateChanged: (running, paused) {
+        if (!mounted) return;
+        setState(() {
+          _isRunning = running;
+          _isPaused = running && paused;
+        });
+        if (running) {
+          _startCounterPolling();
+        } else {
+          _counterTimer?.cancel();
+          _counterTimer = null;
+        }
+      },
+    );
+    _refreshOverlayState();
+    _loadAccessibilityState();
     _refreshStatistics();
   }
 
@@ -143,8 +177,9 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_isRunning) {
+    if (state == AppLifecycleState.resumed) {
       _loadAccessibilityState();
+      _refreshOverlayState();
     }
   }
 
@@ -167,6 +202,14 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
         durationSeconds: _durationSeconds,
         pauseBetweenSequencesMs: _sequencePauseMs,
       );
+      if (_overlayVisible) {
+        await _overlay.update(
+          configuration: _currentConfiguration(),
+          positions: _positions,
+          opacity: _opacity,
+          labels: _overlayLabels(),
+        );
+      }
     } on PlatformException catch (error) {
       if (mounted) _showInformation(tr('settings'), _platformErrorText(error));
     }
@@ -175,14 +218,106 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
   Future<void> _loadAccessibilityState() async {
     try {
       final enabled = await _accessibility.isEnabled;
-      if (!enabled && mounted && _isRunning) {
+      final running = enabled && await _autoTap.isRunning;
+      final paused = running && await _autoTap.isPaused;
+      if (!mounted) return;
+      setState(() {
+        _isRunning = running;
+        _isPaused = paused;
+      });
+      if (running) {
+        _startCounterPolling();
+      } else {
+        _counterTimer?.cancel();
+        _counterTimer = null;
+      }
+    } on PlatformException {
+      if (mounted) {
         setState(() {
           _isRunning = false;
           _isPaused = false;
         });
       }
+    }
+  }
+
+  Future<void> _refreshOverlayState() async {
+    try {
+      final visible = await _overlay.isRunning;
+      if (mounted && visible != _overlayVisible) {
+        setState(() => _overlayVisible = visible);
+      }
     } on PlatformException {
-      if (mounted) setState(() => _isRunning = false);
+      if (mounted) setState(() => _overlayVisible = false);
+    }
+  }
+
+  TapConfiguration _currentConfiguration() => TapConfiguration(
+        mode: _mode == 'single' ? TapMode.single : TapMode.multiple,
+        positions: _positions,
+        intervalMs: _intervalMs,
+        repetitions: _repetitions,
+        durationSeconds: _durationSeconds,
+        pauseBetweenSequencesMs: _sequencePauseMs,
+      );
+
+  Map<String, String> _overlayLabels() => {
+        'startLabel': tr('start'),
+        'pauseLabel': tr('pause'),
+        'resumeLabel': tr('resume'),
+        'stopLabel': tr('stop'),
+        'runningLabel': tr('overlayRunning'),
+        'pausedLabel': tr('paused'),
+        'hideTargetsLabel': tr('hideTargets'),
+        'showTargetsLabel': tr('showTargets'),
+        'tapCountLabel': tr('taps'),
+        'readyLabel': tr('ready'),
+        'overlayPermissionLostLabel': tr('overlayPermissionLost'),
+        'enableAccessibilityFirstLabel': tr('enableAccessibilityFirst'),
+        'activeTargetRequiredLabel': tr('activeTargetRequired'),
+        'startSessionFirstLabel': tr('startSessionFirst'),
+        'cannotStartLabel': tr('cannotStart'),
+        'closeFloatingControlsLabel': tr('closeFloatingControls'),
+      };
+
+  Future<void> _toggleOverlayControls() async {
+    if (_overlayVisible) {
+      try {
+        await _overlay.hide();
+        if (mounted) setState(() => _overlayVisible = false);
+      } on PlatformException catch (error) {
+        if (mounted) {
+          _showInformation(tr('overlayControls'), _platformErrorText(error));
+        }
+      }
+      return;
+    }
+    if (!await _overlay.hasPermission) {
+      _showInformation(
+        tr('overlaySettings'),
+        tr('overlayInfo'),
+        actionLabel: tr('overlaySettings'),
+        action: () => _overlay.openPermissionSettings(),
+      );
+      return;
+    }
+    try {
+      final error = _currentConfiguration().validate();
+      if (error != null) {
+        _showInformation(tr('overlayControls'), tr('invalidConfig'));
+        return;
+      }
+      await _overlay.show(
+        configuration: _currentConfiguration(),
+        positions: _positions,
+        opacity: _opacity,
+        labels: _overlayLabels(),
+      );
+      if (mounted) setState(() => _overlayVisible = true);
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _showInformation(tr('overlayControls'), _platformErrorText(error));
+      }
     }
   }
 
@@ -215,32 +350,7 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
         _isPaused = false;
       });
       _refreshStatistics();
-      _counterTimer?.cancel();
-      _counterTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
-        try {
-          final statistics = await _autoTap.getStatistics();
-          final isRunning = await _autoTap.isRunning;
-          final count = statistics['totalTaps'] ?? _tapCount;
-          if (mounted) {
-            setState(() {
-              _tapCount = count;
-              _sessionTapCount = statistics['sessionTaps'] ?? _sessionTapCount;
-              _sessionCount = statistics['sessions'] ?? _sessionCount;
-              _durationMs = statistics['durationMs'] ?? _durationMs;
-            });
-          }
-
-          if (!isRunning && mounted) {
-            _counterTimer?.cancel();
-            setState(() {
-              _isRunning = false;
-              _isPaused = false;
-            });
-          }
-        } on PlatformException {
-          await _stop();
-        }
-      });
+      _startCounterPolling();
     } on PlatformException catch (error) {
       if (!mounted) return;
       _showInformation(tr('stop'), _platformErrorText(error));
@@ -248,6 +358,38 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
       if (!mounted) return;
       _showInformation(tr('settings'), tr('invalidConfig'));
     }
+  }
+
+  void _startCounterPolling() {
+    _counterTimer?.cancel();
+    _counterTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      try {
+        final statistics = await _autoTap.getStatistics();
+        final isRunning = await _autoTap.isRunning;
+        final isPaused = isRunning && await _autoTap.isPaused;
+        final count = statistics['totalTaps'] ?? _tapCount;
+        if (mounted) {
+          setState(() {
+            _tapCount = count;
+            _sessionTapCount = statistics['sessionTaps'] ?? _sessionTapCount;
+            _sessionCount = statistics['sessions'] ?? _sessionCount;
+            _durationMs = statistics['durationMs'] ?? _durationMs;
+            _isPaused = isPaused;
+          });
+        }
+
+        if (!isRunning && mounted) {
+          _counterTimer?.cancel();
+          _counterTimer = null;
+          setState(() {
+            _isRunning = false;
+            _isPaused = false;
+          });
+        }
+      } on PlatformException {
+        await _stop();
+      }
+    });
   }
 
   Future<void> _refreshStatistics() async {
@@ -296,7 +438,12 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
     _persist();
   }
 
-  void _showInformation(String title, String message, {VoidCallback? action}) {
+  void _showInformation(
+    String title,
+    String message, {
+    VoidCallback? action,
+    String? actionLabel,
+  }) {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -313,7 +460,7 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
                 Navigator.pop(dialogContext);
                 action();
               },
-              child: Text(tr('accessibility')),
+              child: Text(actionLabel ?? tr('accessibility')),
             ),
         ],
       ),
@@ -505,9 +652,15 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
         },
         accessibilityLabel: tr('accessibility'),
         accessibilityInfo: tr('accessibilityInfo'),
+        overlayControlsLabel: tr('overlayControls'),
+        overlayControlsInfo: tr('overlayInfo'),
+        showFloatingControlsLabel: tr('showFloatingControls'),
+        hideFloatingControlsLabel: tr('hideFloatingControls'),
+        overlayVisible: _overlayVisible,
         resetCounterLabel: tr('resetCounter'),
         privacyLabel: tr('privacy'),
         onAccessibilitySettings: _accessibility.openSettings,
+        onOverlayControls: _toggleOverlayControls,
         onResetCounter: _resetCounter,
         onPrivacy: _openAbout,
         onThemeChanged: (value) {
@@ -528,9 +681,11 @@ class _AutoTapperHomePageState extends State<AutoTapperHomePage>
 
   Future<void> _clearLocalData() async {
     try {
+      if (_overlayVisible) await _overlay.hide();
       await widget.storage.clear();
       if (!mounted) return;
       setState(() {
+        _overlayVisible = false;
         _intervalMs = 500;
         _selectedProfile = TapProfile.normal;
         _opacity = .85;

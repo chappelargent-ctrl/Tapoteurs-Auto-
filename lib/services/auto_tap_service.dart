@@ -12,5 +12,6 @@ class AutoTapService {
   Future<void> stop() => _platform.stop();
   Future<void> pause(bool value) => _platform.setPaused(value);
   Future<bool> get isRunning => _platform.isRunning();
+  Future<bool> get isPaused => _platform.isPaused();
   Future<Map<String, int>> getStatistics() => _platform.getStatistics();
 }
